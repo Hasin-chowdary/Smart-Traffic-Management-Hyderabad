@@ -1,0 +1,10 @@
+.env
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+data/
+!data/.gitkeep
+*.graphml
+*.parquet
+.ipynb_checkpoints/

@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- Capture helper: loads the real dashboard and switches it to the +15 min
+     forecast layer so a screenshot shows that state. Same origin, so the
+     iframe can be scripted without altering the dashboard itself.
+     Used by scripts/capture_screens.ps1 and removed afterwards. -->
+<meta charset="utf-8">
+<title>Forecast view</title>
+<style>html,body{margin:0;height:100%;overflow:hidden}iframe{border:0;width:100vw;height:100vh;display:block}</style>
+<iframe id="f" src="/"></iframe>
+<script>
+  const f = document.getElementById('f');
+  f.addEventListener('load', () => {
+    const d = f.contentDocument;
+    const tryClick = (n) => {
+      const b = d.querySelector('#when button[data-w="15"]');
+      if (b) { b.click(); return; }
+      if (n < 40) setTimeout(() => tryClick(n + 1), 300);
+    };
+    setTimeout(() => tryClick(0), 2500);
+  });
+</script>

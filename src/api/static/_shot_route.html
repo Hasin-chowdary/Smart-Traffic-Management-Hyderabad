@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Capture helper: loads the real dashboard, enters an origin and
+     destination, and requests directions so a screenshot shows the route
+     panel. Same origin, so the iframe can be scripted without altering the
+     dashboard itself. Used by scripts/capture_screens.ps1. -->
+<meta charset="utf-8">
+<title>Route view</title>
+<style>html,body{margin:0;height:100%;overflow:hidden}iframe{border:0;width:100vw;height:100vh;display:block}</style>
+<iframe id="f" src="/"></iframe>
+<script>
+  const f = document.getElementById('f');
+  f.addEventListener('load', () => {
+    const d = f.contentDocument;
+    const go = (n) => {
+      const from = d.getElementById('from');
+      const to = d.getElementById('to');
+      const btn = d.getElementById('go');
+      if (from && to && btn) {
+        from.value = 'bachupally';
+        to.value = 'charminar';
+        btn.click();
+        return;
+      }
+      if (n < 40) setTimeout(() => go(n + 1), 300);
+    };
+    setTimeout(() => go(0), 2500);
+  });
+</script>

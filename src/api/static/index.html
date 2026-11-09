@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyderabad Traffic Intelligence</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --bg:#0b0d12; --surface:#141821; --surface2:#1a1f2b; --raise:#212837;
+    --line:#232936; --text:#e8ebf0; --muted:#8b93a3; --faint:#5c6474;
+    --accent:#3b82f6; --accent-dim:#1e3a5f;
+    --green:#22c55e; --yellow:#eab308; --orange:#f97316; --red:#ef4444;
+    --sidebar:384px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;display:flex;background:var(--bg);color:var(--text);
+       font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+       overflow:hidden;-webkit-font-smoothing:antialiased}
+
+  /* ---------- shell ---------- */
+  #side{width:var(--sidebar);flex:none;background:var(--surface);
+        border-right:1px solid var(--line);display:flex;flex-direction:column;height:100vh}
+  #scroll{flex:1;overflow-y:auto;overscroll-behavior:contain}
+  #scroll::-webkit-scrollbar{width:9px}
+  #scroll::-webkit-scrollbar-thumb{background:#2a3140;border-radius:5px}
+  #map{flex:1;height:100vh}
+
+  /* ---------- header ---------- */
+  header{padding:16px 18px 14px;border-bottom:1px solid var(--line);flex:none}
+  .brand{display:flex;align-items:center;gap:9px}
+  .brand h1{margin:0;font-size:15.5px;font-weight:650;letter-spacing:-.01em}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none;
+       box-shadow:0 0 0 3px rgba(34,197,94,.16)}
+  .dot.stale{background:var(--orange);box-shadow:0 0 0 3px rgba(249,115,22,.16)}
+  .sub{color:var(--muted);font-size:11.5px;margin-top:4px;padding-left:16px}
+
+  /* ---------- generic ---------- */
+  section{padding:16px 18px;border-bottom:1px solid var(--line)}
+  h2{font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;
+     color:var(--faint);margin:0 0 12px;font-weight:650}
+  .row{display:flex;align-items:center;gap:8px}
+
+  /* ---------- stat tiles ---------- */
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .tile{background:var(--surface2);border:1px solid var(--line);border-radius:9px;
+        padding:11px 12px}
+  .tile b{display:block;font-size:21px;font-weight:640;line-height:1.15;
+          font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .tile span{color:var(--muted);font-size:11px}
+
+  /* ---------- controls ---------- */
+  label{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;
+        color:var(--faint);margin:14px 0 6px;font-weight:600}
+  label:first-child{margin-top:0}
+  select,input{width:100%;background:var(--surface2);border:1px solid var(--line);
+        color:var(--text);border-radius:8px;padding:9px 11px;font:13.5px inherit;
+        outline:none;transition:border-color .12s}
+  select:focus,input:focus{border-color:var(--accent)}
+  input::placeholder{color:var(--faint)}
+  .seg{display:flex;gap:5px;background:var(--surface2);border:1px solid var(--line);
+       border-radius:8px;padding:3px}
+  .seg button{flex:1;background:none;border:0;color:var(--muted);border-radius:6px;
+       padding:7px 4px;font:600 12px inherit;cursor:pointer;transition:all .12s;
+       white-space:nowrap}
+  .seg button:hover{color:var(--text)}
+  .seg button.on{background:var(--accent);color:#fff}
+  button.primary{width:100%;margin-top:14px;background:var(--accent);color:#fff;
+       border:0;border-radius:8px;padding:11px;font:640 13.5px inherit;cursor:pointer;
+       transition:background .12s}
+  button.primary:hover{background:#2f6fd8}
+  button.primary:disabled{opacity:.5;cursor:default}
+
+  /* ---------- route search ---------- */
+  .ends{position:relative;padding-left:22px}
+  .ends::before{content:"";position:absolute;left:5px;top:15px;bottom:15px;
+       width:2px;background:var(--line)}
+  .pin{position:absolute;left:0;width:11px;height:11px;border-radius:50%;
+       border:2.5px solid var(--surface)}
+  .pin.a{top:11px;background:var(--muted)}
+  .pin.b{bottom:11px;background:var(--red)}
+  .ac{position:relative}
+  .ac + .ac{margin-top:9px}
+  .menu{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:900;
+        background:var(--raise);border:1px solid var(--line);border-radius:9px;
+        max-height:250px;overflow-y:auto;display:none;
+        box-shadow:0 12px 28px rgba(0,0,0,.5)}
+  .menu.on{display:block}
+  .menu div{padding:9px 11px;cursor:pointer;border-bottom:1px solid var(--line)}
+  .menu div:last-child{border-bottom:0}
+  .menu div:hover{background:var(--surface2)}
+  .menu b{display:block;font-size:12.5px;font-weight:600}
+  .menu small{color:var(--muted);font-size:11px}
+  .menu .sc{float:right;color:var(--faint);font-size:10px;
+            font-variant-numeric:tabular-nums}
+  .swap{position:absolute;right:0;top:50%;transform:translateY(-50%);
+        background:var(--surface2);border:1px solid var(--line);color:var(--muted);
+        width:28px;height:28px;border-radius:7px;cursor:pointer;font-size:13px}
+  .swap:hover{color:var(--text);border-color:var(--accent)}
+
+  /* ---------- directions ---------- */
+  .back{background:none;border:0;color:var(--accent);cursor:pointer;padding:0;
+        font:600 12px inherit;margin-bottom:12px}
+  .summary{background:var(--surface2);border:1px solid var(--line);border-radius:10px;
+        padding:14px 15px;margin-bottom:14px}
+  .summary .big{font-size:27px;font-weight:660;letter-spacing:-.02em;line-height:1.1}
+  .summary .big span{font-size:14px;color:var(--muted);font-weight:500;margin-left:7px}
+  .summary .via{color:var(--muted);font-size:12px;margin-top:5px}
+  .summary .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px}
+  .tag{font-size:11px;padding:3.5px 8px;border-radius:20px;background:var(--raise);
+       color:var(--muted);border:1px solid var(--line)}
+  .tag.good{color:var(--green);border-color:rgba(34,197,94,.3)}
+  .tag.warn{color:var(--orange);border-color:rgba(249,115,22,.3)}
+  .steps{margin:0 -18px}
+  .step{display:flex;gap:11px;padding:11px 18px;cursor:pointer;
+        border-left:2px solid transparent;transition:background .1s}
+  .step:hover{background:var(--surface2)}
+  .step.on{background:var(--accent-dim);border-left-color:var(--accent)}
+  .step .ico{flex:none;width:19px;text-align:center;color:var(--accent);
+             font-size:15px;line-height:1.4}
+  .step .txt{flex:1;font-size:13px;line-height:1.4}
+  .step .dist{color:var(--muted);font-size:11px;margin-top:2px}
+
+  /* ---------- hotspots ---------- */
+  .hot div{display:flex;align-items:center;gap:10px;padding:8px 0;
+           border-bottom:1px solid var(--line);cursor:pointer}
+  .hot div:last-child{border-bottom:0}
+  .hot div:hover .nm{color:var(--accent)}
+  .hot .bar{flex:none;width:3px;height:30px;border-radius:2px}
+  .hot .nm{flex:1;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;
+           white-space:nowrap;transition:color .12s}
+  .hot .nm small{display:block;color:var(--muted);font-size:10.5px;margin-top:1px}
+  .hot .pc{flex:none;font-variant-numeric:tabular-nums;font-weight:640;font-size:13px}
+
+  /* ---------- legend / misc ---------- */
+  .legend div{display:flex;align-items:center;gap:9px;margin:6px 0;font-size:12.5px;
+              color:var(--muted)}
+  .sw{width:16px;height:3.5px;border-radius:2px;flex:none}
+  #spark{width:100%;height:56px;display:block}
+  .note{color:var(--muted);font-size:11px;margin-top:7px;line-height:1.45}
+  .note.warn{color:var(--orange)}
+  .empty{color:var(--faint);font-size:12px;padding:6px 0}
+
+  /* ---------- segment card over map ---------- */
+  #seg{position:absolute;left:calc(var(--sidebar) + 16px);bottom:22px;z-index:800;
+       width:290px;background:var(--surface);border:1px solid var(--line);
+       border-radius:11px;padding:14px 15px;display:none;
+       box-shadow:0 16px 40px rgba(0,0,0,.55)}
+  #seg h3{margin:0;font-size:13.5px;font-weight:640;padding-right:20px}
+  #seg .meta{color:var(--muted);font-size:11px;margin:3px 0 11px}
+  #seg .x{position:absolute;right:11px;top:10px;background:none;border:0;
+          color:var(--faint);cursor:pointer;font-size:15px;line-height:1}
+  #seg .x:hover{color:var(--text)}
+  .fc{display:flex;gap:5px;align-items:flex-end;height:62px}
+  .fc div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px}
+  .fc .b{width:100%;border-radius:3px 3px 0 0;min-height:3px}
+  .fc small{color:var(--faint);font-size:9.5px}
+  .fc b{font-size:10.5px;font-variant-numeric:tabular-nums}
+
+  /* ---------- footer ---------- */
+  footer{flex:none;padding:12px 18px;border-top:1px solid var(--line);
+         color:var(--faint);font-size:10.5px;line-height:1.6;background:var(--surface)}
+  footer a{color:var(--muted);text-decoration:none}
+  footer a:hover{color:var(--accent)}
+  footer .cr{margin-top:3px}
+
+  @media (max-width:900px){
+    :root{--sidebar:100%}
+    body{flex-direction:column;overflow:auto}
+    #side{height:auto;max-height:62vh;border-right:0;border-bottom:1px solid var(--line)}
+    #map{height:38vh}
+    #seg{left:12px;right:12px;width:auto;bottom:12px}
+  }
+</style>
+</head>
+<body>
+<div id="side">
+  <header>
+    <div class="brand"><i class="dot" id="dot"></i><h1>Hyderabad Traffic Intelligence</h1></div>
+    <div class="sub" id="asof">connecting…</div>
+  </header>
+
+  <div id="scroll">
+    <!-- route planner -->
+    <section id="planner">
+      <h2>Route planner</h2>
+      <div class="ends">
+        <i class="pin a"></i><i class="pin b"></i>
+        <div class="ac"><input id="from" value="hitec city" autocomplete="off"
+             placeholder="Starting point"><div class="menu" id="from-menu"></div></div>
+        <div class="ac"><input id="to" value="charminar" autocomplete="off"
+             placeholder="Destination"><div class="menu" id="to-menu"></div></div>
+        <button class="swap" id="swap" title="Swap">⇅</button>
+      </div>
+      <label>Vehicle</label>
+      <div class="seg" id="vehicles"></div>
+      <button class="primary" id="go">Get directions</button>
+      <div class="note" id="plan-note">Tip: click the map to drop a destination.</div>
+    </section>
+
+    <!-- directions (replaces planner once a route exists) -->
+    <section id="directions" style="display:none">
+      <button class="back" id="back">← New route</button>
+      <div class="summary" id="summary"></div>
+      <h2>Directions</h2>
+      <div class="steps" id="steps"></div>
+    </section>
+
+    <section>
+      <h2>Network now</h2>
+      <div class="tiles">
+        <div class="tile"><b id="s-live">–</b><span>segments live</span></div>
+        <div class="tile"><b id="s-median">–</b><span>median km/h</span></div>
+        <div class="tile"><b id="s-cong" style="color:var(--orange)">–</b><span>congested</span></div>
+        <div class="tile"><b id="s-sev" style="color:var(--red)">–</b><span>severe</span></div>
+      </div>
+      <div class="note" id="nobase" style="display:none"></div>
+    </section>
+
+    <section>
+      <h2>Median speed, recent polls</h2>
+      <svg id="spark" viewBox="0 0 300 56" preserveAspectRatio="none"></svg>
+      <div class="note" id="spark-note"></div>
+    </section>
+
+    <section>
+      <h2>Map layer</h2>
+      <label>Area</label>
+      <select id="area">
+        <option value="ghmc">GHMC core</option>
+        <option value="orr">Inside ORR</option>
+        <option value="hmda">Full HMDA</option>
+      </select>
+      <label>Showing</label>
+      <div class="seg" id="when"></div>
+      <div class="note" id="when-note"></div>
+      <div class="legend" style="margin-top:14px">
+        <div><i class="sw" style="background:var(--red)"></i>Severe · under 40% of free flow</div>
+        <div><i class="sw" style="background:var(--orange)"></i>Congested · 40–60%</div>
+        <div><i class="sw" style="background:var(--yellow)"></i>Slow · 60–80%</div>
+        <div><i class="sw" style="background:var(--green)"></i>Free flowing · over 80%</div>
+      </div>
+    </section>
+
+    <section style="border-bottom:0">
+      <h2>Worst roads right now</h2>
+      <div id="hotspots" class="hot"><div class="empty">loading…</div></div>
+    </section>
+  </div>
+
+  <footer>
+    Data © <a href="https://www.tomtom.com" target="_blank" rel="noopener">TomTom</a>
+    · Roads © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors
+    <div class="cr">© 2026 Smart Traffic Prediction &amp; Route Intelligence, Hyderabad.
+    All rights reserved.</div>
+  </footer>
+</div>
+
+<div id="map"></div>
+
+<div id="seg">
+  <button class="x" id="seg-close">×</button>
+  <h3 id="seg-name"></h3>
+  <div class="meta" id="seg-meta"></div>
+  <div class="fc" id="seg-chart"></div>
+  <div class="note" id="seg-note"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = s => { const m=Math.round(s/60); return m<60 ? `${m} min`
+  : `${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`; };
+const km = m => m>=1000 ? (m/1000).toFixed(1)+' km' : Math.round(m)+' m';
+
+const map = L.map('map', {zoomControl:true, attributionControl:true})
+             .setView([17.42, 78.47], 12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  {attribution:'&copy; OpenStreetMap', maxZoom:19}).addTo(map);
+
+let congestionLayer=null, routeLayer=null, stepLayer=null, markers=[];
+let when='now', vehicle='car';
+const picked = {from:null, to:null};
+
+/* ---------------- status ---------------- */
+async function loadStatus(){
+  const d = await (await fetch('/api/status')).json();
+  $('s-live').textContent   = d.segments_live.toLocaleString();
+  $('s-median').textContent = d.median_speed ?? '–';
+  $('s-cong').textContent   = d.congested.toLocaleString();
+  $('s-sev').textContent    = d.severe.toLocaleString();
+  if (d.as_of_local){
+    const age = d.as_of_age_min ?? 0;
+    const ago = age<60 ? `${age} min ago`
+              : age<1440 ? `${(age/60).toFixed(1)} h ago` : `${Math.round(age/1440)} d ago`;
+    $('asof').textContent = `${d.core_polls} polls · ${d.as_of_local} · ${ago}`;
+    $('dot').className = 'dot' + (age>45 ? ' stale' : '');
+  } else { $('asof').textContent = 'no data collected yet'; }
+  $('nobase').style.display = d.has_baselines ? 'none' : 'block';
+  if (!d.has_baselines) $('nobase').textContent =
+    'No free-flow baselines yet — run aggregate then freeflow.';
+}
+
+/* ---------------- congestion / forecast layer ---------------- */
+async function loadCongestion(){
+  const area = $('area').value;
+  const url = when==='now' ? `/api/congestion?area=${area}`
+                           : `/api/forecast?area=${area}&horizon=${when}`;
+  const gj = await (await fetch(url)).json();
+
+  if (gj.note){ $('when-note').textContent = gj.note; $('when-note').className='note'; }
+  else if (when==='now'){
+    $('when-note').textContent = 'Live readings from the latest poll.';
+    $('when-note').className = 'note';
+  } else {
+    const stale = gj.stale_min ?? 0;
+    $('when-note').textContent = gj.target_local
+      ? `Predicted for ${gj.target_local}, from ${gj.anchor_local}.`
+        + (stale>90 ? ` Stale by ${Math.round(stale/60)} h — re-run the pipeline.` : '')
+      : `Forecast ${when} min ahead.`;
+    $('when-note').className = 'note' + (stale>90 ? ' warn' : '');
+  }
+
+  if (congestionLayer) map.removeLayer(congestionLayer);
+  congestionLayer = L.geoJSON(gj, {
+    style: f => ({color:f.properties.colour, weight:3, opacity:.85}),
+    onEachFeature: (f,l) => {
+      const p=f.properties;
+      l.bindTooltip(`<b>${p.name||p.highway}</b><br>${p.speed_kmh} km/h `
+        +`of ${p.free_flow_kmh}<br>${Math.round(p.ratio*100)}% of free flow`,{sticky:true});
+      l.on('click', ev => { L.DomEvent.stop(ev); showSegment(p.seg_id); });
+    }
+  }).addTo(map);
+  fitted = false; fitTries = 0;
+  fitCongestion();
+}
+
+// Framing the city has to wait for the container to have a real size. Calling
+// fitBounds against a 0-height container silently maxes the zoom to street
+// level, and invalidateSize afterwards corrects the size but not the zoom --
+// so the map opens on a random street. Retry until the size is real, once.
+let fitted = false, fitTries = 0;
+function fitCongestion(){
+  if (fitted || !congestionLayer || routeLayer) return;
+  // Refresh Leaflet's cached size first: it can still read 0x0 after the
+  // container has been laid out, and measuring the stale value is what makes
+  // fitBounds max the zoom.
+  map.invalidateSize({animate:false});
+  const s = map.getSize();
+  const b = congestionLayer.getBounds();
+  if (s.x >= 50 && s.y >= 50 && b.isValid()){
+    map.fitBounds(b, {padding:[24,24]});
+    fitted = true;
+    return;
+  }
+  // Not laid out yet. Poll briefly rather than depend on a resize event,
+  // which never fires in some embedded/headless contexts.
+  if (fitTries++ < 20) setTimeout(fitCongestion, 250);
+}
+
+async function loadHorizons(){
+  const d = await (await fetch('/api/horizons')).json();
+  $('when').innerHTML = '<button data-w="now" class="on">Now</button>'
+    + d.horizons.map(h=>`<button data-w="${h}">+${h}m</button>`).join('');
+  $('when').querySelectorAll('button').forEach(b => b.onclick = () => {
+    when = b.dataset.w;
+    $('when').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.w===when));
+    loadCongestion();
+  });
+}
+
+async function loadVehicles(){
+  const d = await (await fetch('/api/vehicles')).json();
+  $('vehicles').innerHTML = d.vehicles.map(v =>
+    `<button data-v="${v.id}" class="${v.id===vehicle?'on':''}">${v.label}</button>`).join('');
+  $('vehicles').querySelectorAll('button').forEach(b => b.onclick = () => {
+    vehicle = b.dataset.v;
+    $('vehicles').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.v===vehicle));
+    if (routeLayer) findRoute();
+  });
+}
+
+/* ---------------- history ---------------- */
+async function loadHistory(){
+  const pts = (await (await fetch('/api/history')).json()).points;
+  const svg = $('spark'); svg.innerHTML='';
+  if (pts.length<2){ $('spark-note').textContent='needs at least two polls'; return; }
+  const ys = pts.map(p=>p.median_speed);
+  const lo=Math.min(...ys), hi=Math.max(...ys), pad=(hi-lo)*.15||1;
+  const x = i => i*(300/(pts.length-1));
+  const y = v => 52-((v-(lo-pad))/((hi+pad)-(lo-pad)))*48;
+  const line = pts.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(p.median_speed).toFixed(1)}`).join('');
+  svg.insertAdjacentHTML('beforeend',`<path d="${line}L300,56L0,56Z" fill="var(--accent)" opacity=".13"/>`);
+  svg.insertAdjacentHTML('beforeend',`<path d="${line}" fill="none" stroke="var(--accent)" stroke-width="1.8"/>`);
+  $('spark-note').textContent =
+    `${pts.length} polls · ${lo.toFixed(0)}–${hi.toFixed(0)} km/h`
+    + (lo===hi ? ' (flat — needs more variation)' : '');
+}
+
+/* ---------------- hotspots ---------------- */
+async function loadHotspots(){
+  const d = await (await fetch(`/api/hotspots?area=${$('area').value}`)).json();
+  const box = $('hotspots');
+  if (!d.roads || !d.roads.length){ box.innerHTML='<div class="empty">no baselines yet</div>'; return; }
+  box.innerHTML = d.roads.map(r => {
+    const pct=Math.round(r.ratio*100);
+    const col = r.ratio<.4?'var(--red)':r.ratio<.6?'var(--orange)':r.ratio<.8?'var(--yellow)':'var(--green)';
+    return `<div data-name="${r.name.replace(/"/g,'&quot;')}">
+      <i class="bar" style="background:${col}"></i>
+      <span class="nm">${r.name}<small>${r.speed_kmh} of ${r.free_flow_kmh} km/h · ${r.km} km</small></span>
+      <span class="pc" style="color:${col}">${pct}%</span></div>`;
+  }).join('');
+  box.querySelectorAll('div[data-name]').forEach(el => el.onclick = () => {
+    $('to').value = el.dataset.name; picked.to=null; findRoute();
+  });
+}
+
+/* ---------------- segment card ---------------- */
+async function showSegment(segId){
+  const d = await (await fetch('/api/segment?seg_id='+encodeURIComponent(segId))).json();
+  if (d.detail) return;
+  $('seg').style.display='block';
+  $('seg-name').textContent = d.name || `Unnamed ${d.highway.replace(/_/g,' ')}`;
+  $('seg-meta').textContent = `${d.length_m} m · free flow ${d.free_flow_kmh ?? '—'} km/h`;
+  const max = Math.max(...d.series.map(p=>p.speed_kmh), d.free_flow_kmh||1, 1);
+  $('seg-chart').innerHTML = d.series.map(p => {
+    const h=Math.max(3,Math.round(p.speed_kmh/max*44));
+    const col = p.ratio==null?'var(--accent)':p.ratio<.4?'var(--red)'
+              :p.ratio<.6?'var(--orange)':p.ratio<.8?'var(--yellow)':'var(--green)';
+    return `<div><b>${p.speed_kmh}</b><div class="b" style="height:${h}px;background:${col}"></div>
+      <small>${p.label}</small></div>`;
+  }).join('');
+  const last=d.series[d.series.length-1];
+  $('seg-note').textContent = last && last.at_local ? `Through ${last.at_local}` : '';
+}
+$('seg-close').onclick = () => $('seg').style.display='none';
+
+/* ---------------- autocomplete ---------------- */
+function attachAutocomplete(id){
+  const input=$(id), menu=$(id+'-menu'); let timer=null;
+  const close = () => menu.classList.remove('on');
+  input.addEventListener('input', () => {
+    picked[id]=null; clearTimeout(timer);
+    const q=input.value.trim();
+    if (q.length<3 || /^[\d.\s,-]+$/.test(q)){ close(); return; }
+    timer = setTimeout(async () => {
+      try{
+        const d = await (await fetch('/api/geocode?q='+encodeURIComponent(q))).json();
+        if (!d.results.length){ close(); return; }
+        menu.innerHTML = d.results.map((h,i) =>
+          `<div data-i="${i}"><span class="sc">${h.score.toFixed(1)}</span>`
+          +`<b>${h.name}</b><small>${h.address||h.kind}</small></div>`).join('');
+        menu.querySelectorAll('div[data-i]').forEach(el => el.onclick = () => {
+          const h = d.results[+el.dataset.i];
+          input.value = h.name; picked[id]=[h.lat,h.lon]; close();
+        });
+        menu.classList.add('on');
+      }catch{ close(); }
+    }, 400);
+  });
+  input.addEventListener('blur', () => setTimeout(close, 200));
+  input.addEventListener('keydown', e => { if (e.key==='Enter'){ close(); findRoute(); } });
+}
+
+/* ---------------- routing ---------------- */
+const TURN_ICON = {start:'▲', arrive:'◉', continue:'↑',
+  'bear left':'↖','bear right':'↗','turn left':'←','turn right':'→',
+  'turn sharp left':'↰','turn sharp right':'↱','make a U-turn':'↶'};
+
+function showPlanner(){
+  $('planner').style.display='block'; $('directions').style.display='none';
+  if (routeLayer){ map.removeLayer(routeLayer); routeLayer=null; }
+  if (stepLayer){ map.removeLayer(stepLayer); stepLayer=null; }
+  markers.forEach(m=>map.removeLayer(m)); markers=[];
+  fitted = false; fitCongestion();
+}
+$('back').onclick = showPlanner;
+$('swap').onclick = () => {
+  const a=$('from').value, b=$('to').value; $('from').value=b; $('to').value=a;
+  const pa=picked.from; picked.from=picked.to; picked.to=pa;
+};
+
+async function findRoute(){
+  const btn=$('go'); btn.disabled=true; btn.textContent='Finding route…';
+  try{
+    const val = id => picked[id] ? picked[id].join(',') : $(id).value;
+    const r = await fetch(`/api/route?from=${encodeURIComponent(val('from'))}`
+      +`&dest=${encodeURIComponent(val('to'))}&vehicle=${vehicle}`);
+    if (!r.ok) throw new Error((await r.json()).detail || 'routing failed');
+    const d = await r.json();
+
+    if (routeLayer) map.removeLayer(routeLayer);
+    if (stepLayer){ map.removeLayer(stepLayer); stepLayer=null; }
+    markers.forEach(m=>map.removeLayer(m)); markers=[];
+    routeLayer = L.polyline(d.coords,{color:'#3b82f6',weight:6,opacity:.92}).addTo(map);
+    const mk = (ll,label,col) => L.circleMarker(ll,{radius:7,color:'#fff',weight:2.5,
+      fillColor:col,fillOpacity:1}).addTo(map).bindTooltip(label);
+    markers.push(mk(d.snapped.from,'Start','#8b93a3'), mk(d.snapped.to,'Destination','#ef4444'));
+    map.fitBounds(routeLayer.getBounds(),{padding:[45,45]});
+
+    const delay = d.seconds_freeflow ? d.seconds-d.seconds_freeflow : null;
+    const viaRoad = (d.steps.find(s=>s.road) || {}).road || '';
+    let tags = `<span class="tag">${d.segments} segments</span>`;
+    if (delay!==null && delay>60)
+      tags += `<span class="tag warn">+${fmt(delay)} vs free flow</span>`;
+    else if (delay!==null)
+      tags += `<span class="tag good">near free flow</span>`;
+    if (d.reroute_saving_s>0)
+      tags += `<span class="tag good">saves ${fmt(d.reroute_saving_s)} vs usual route</span>`;
+
+    $('summary').innerHTML =
+      `<div class="big">${fmt(d.seconds)}<span>${d.km} km</span></div>`
+      + (viaRoad?`<div class="via">via ${viaRoad}</div>`:'')
+      + `<div class="tags">${tags}</div>`;
+    renderSteps(d.steps);
+    $('planner').style.display='none'; $('directions').style.display='block';
+    $('scroll').scrollTop = 0;
+  }catch(e){
+    $('plan-note').textContent = e.message;
+    $('plan-note').className = 'note warn';
+  }finally{ btn.disabled=false; btn.textContent='Get directions'; }
+}
+
+function renderSteps(steps){
+  const box=$('steps');
+  box.innerHTML = steps.map(s => {
+    const d = s.metres ? km(s.metres) : '';
+    const t = s.seconds ? ' · '+fmt(s.seconds) : '';
+    return `<div class="step"><div class="ico">${TURN_ICON[s.turn]||'↑'}</div>
+      <div class="txt">${s.instruction}${d?`<div class="dist">${d}${t}</div>`:''}</div></div>`;
+  }).join('');
+  box.querySelectorAll('.step').forEach((el,i) => el.onclick = () => {
+    const s = steps[i];
+    box.querySelectorAll('.step').forEach(x=>x.classList.remove('on'));
+    el.classList.add('on');
+    if (stepLayer) map.removeLayer(stepLayer);
+    if (s.coords && s.coords.length>1){
+      stepLayer = L.polyline(s.coords,{color:'#f59e0b',weight:9,opacity:.95}).addTo(map);
+      map.fitBounds(stepLayer.getBounds(),{padding:[80,80],maxZoom:17});
+    } else if (s.at){
+      stepLayer = L.circleMarker(s.at,{radius:9,color:'#f59e0b',weight:3}).addTo(map);
+      map.setView(s.at,16);
+    }
+  });
+}
+
+/* ---------------- wiring ---------------- */
+map.on('click', e => {
+  $('to').value = `${e.latlng.lat.toFixed(5)},${e.latlng.lng.toFixed(5)}`;
+  picked.to = [e.latlng.lat, e.latlng.lng];
+});
+$('go').onclick = findRoute;
+$('area').onchange = () => { loadCongestion(); loadHotspots(); };
+new ResizeObserver(() => { map.invalidateSize(); fitCongestion(); }).observe($('map'));
+
+attachAutocomplete('from'); attachAutocomplete('to');
+loadStatus(); loadCongestion(); loadHistory(); loadVehicles();
+loadHorizons(); loadHotspots();
+setInterval(() => { loadStatus(); loadHistory(); loadHotspots(); }, 60000);
+</script>
+</body>
+</html>

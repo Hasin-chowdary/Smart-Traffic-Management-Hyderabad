@@ -1,0 +1,5 @@
+Planned usage: 2,443/2,500 requests/day (OK)
+  core     zoom 13    49 tiles   43 polls/day
+  region   zoom 11    42 tiles    8 polls/day
+[2026-09-08 14:37] core     28957 roads,  141 new geoms, 1013 congested, 4s
+[2026-09-08 14:37] region   17851 roads,  232 new geoms, 1055 congested, 2s

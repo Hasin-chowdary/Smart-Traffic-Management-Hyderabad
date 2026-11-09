@@ -1,0 +1,9 @@
+# Phase 3 — modelling. Installed separately because torch/PyG wheels are
+# platform- and CUDA-specific; see https://pytorch.org and
+# https://pytorch-geometric.readthedocs.io for the right index URL.
+-r requirements.txt
+
+torch>=2.2
+torch-geometric>=2.5
+scikit-learn>=1.4
+matplotlib>=3.8

@@ -1,0 +1,115 @@
+city:
+  name: Hyderabad
+  place: "Hyderabad, Telangana, India"
+  timezone: Asia/Kolkata
+  # Bounding boxes: north, south, east, west.
+  areas:
+    ghmc: [17.55, 17.28, 78.60, 78.32]   # GHMC core, ~650 km2
+    orr:  [17.65, 17.20, 78.72, 78.22]   # inside the Outer Ring Road, ~1,900 km2
+    hmda: [17.85, 17.00, 79.00, 78.00]   # full HMDA metro region, ~7,200 km2
+
+network:
+  # OSM road classes forming the graph topology. City-wide flow comes from
+  # tiles, but the graph itself still comes from OSM (tiles carry no stable ids).
+  highway_classes:
+    - motorway
+    - motorway_link
+    - trunk
+    - trunk_link
+    - primary
+    - primary_link
+    - secondary
+    - secondary_link
+    - tertiary
+  min_segment_length_m: 120
+  max_segment_length_m: 800
+  # 0 = no cap. Only relevant to the point-query path; tile collection covers
+  # every road regardless.
+  max_segments: 0
+
+tomtom:
+  # --- Vector flow tiles: the city-wide path (1 request per tile) ---
+  tiles:
+    base_url: "https://api.tomtom.com/traffic/map/4/tile/flow"
+    zoom: 13               # 13 covers arterials + most collectors across GHMC
+    zoom_options: [11, 12, 13, 14]
+    style: absolute        # traffic_level = current speed in km/h
+
+  # --- Point queries: 1 request per segment. Kept for spot-validating tiles ---
+  base_url: "https://api.tomtom.com/traffic/services/4/flowSegmentData"
+  style: absolute
+  zoom: 12
+  unit: KMPH
+
+  max_concurrency: 8
+  timeout_s: 20
+  daily_request_budget: 2500   # free tier; override with `budget.py --quota`
+
+collection:
+  raw_dir: data/raw
+
+  # A flat interval across 7,200 km2 wastes the free-tier quota on rural roads
+  # that never congest. Instead, spend resolution where traffic actually varies:
+  # fine tiles + frequent polls over the core, coarse + rare over the region.
+  # Total must stay under tomtom.daily_request_budget -- `budget.py` checks it.
+  # Fraction of a tier's tiles that must fetch successfully for the poll to be
+  # kept. Below this it is discarded and retried, rather than recorded as a
+  # city-wide snapshot that only covers wherever the network happened to be up.
+  min_tile_success: 0.9
+
+  peak_hours: [[7, 11], [16, 21]]   # local time, inclusive start / exclusive end
+  tiers:
+    - name: core
+      area: ghmc
+      zoom: 13              # arterials + collectors
+      # 15-min peak sampling, paid for by halving off-peak frequency: you
+      # cannot forecast at 15-min resolution while sampling every 20.
+      peak_interval_min: 15
+      offpeak_interval_min: 120
+    - name: region
+      area: hmda
+      zoom: 11              # highways only, full metro region
+      peak_interval_min: 180
+      offpeak_interval_min: 180
+
+processing:
+  # Tiers poll on different clocks, so readings are binned onto a regular grid
+  # before modelling. Match this to the core tier's peak interval.
+  resample_min: 15
+
+features:
+  window: 8                  # input bins (8 x 15 min = 2 h of history)
+  horizon: 4                 # predict 15/30/45/60 min ahead
+  # Off-peak polling is hourly on a 20-min grid, so up to 2 consecutive empty
+  # bins are by design and safe to interpolate. Longer runs are collector
+  # outages and stay missing.
+  max_gap_bins: 3
+  min_segment_coverage: 0.30
+  min_input_observed: 0.5    # fraction of a window's inputs that must be real
+  val_frac: 0.15
+  test_frac: 0.15
+
+training:
+  hidden_size: 64
+  num_layers: 2
+  dropout: 0.2
+  batch_size: 256
+  epochs: 30
+  lr: 0.001
+  patience: 5
+  seed: 42
+
+freeflow:
+  # Free-flow speed is derived from collected history, not extra API calls:
+  # the `relative` tile style omits ~38% of roads and costs a request per tile.
+  percentile: 95
+  min_observations: 12
+
+graph:
+  respect_oneway: true
+
+conflation:
+  # Matching tile geometry onto OSM segments: a tile road matches a segment
+  # when it runs within this distance and within this heading tolerance.
+  max_offset_m: 25
+  max_bearing_diff_deg: 30

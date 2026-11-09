@@ -1,0 +1,11 @@
+INFO:     117.232.140.1:0 - "GET / HTTP/1.1" 200 OK
+INFO:     117.232.140.1:0 - "GET /api/vehicles HTTP/1.1" 200 OK
+INFO:     117.232.140.1:0 - "GET /api/horizons HTTP/1.1" 200 OK
+INFO:     117.232.140.1:0 - "GET /favicon.ico HTTP/1.1" 404 Not Found
+INFO:     117.232.140.1:0 - "GET /api/history HTTP/1.1" 200 OK
+INFO:     117.232.140.1:0 - "GET /api/hotspots?area=ghmc HTTP/1.1" 200 OK
+INFO:     117.232.140.1:0 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     117.232.140.1:0 - "GET /api/congestion?area=ghmc HTTP/1.1" 200 OK
+INFO:     117.232.140.1:0 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     117.232.140.1:0 - "GET /api/hotspots?area=ghmc HTTP/1.1" 200 OK
+INFO:     117.232.140.1:0 - "GET /api/history HTTP/1.1" 200 OK
