@@ -1,19 +1,9 @@
-[2026-09-08 14:37:02] refreshing
-  conflate               ok (22s)
-  aggregate core         ok (14s)
-  aggregate all          ok (17s)
-  freeflow               ok (6s)
-  graph dataset          ok (2s)
-  predict                ok (4s)
-  forecast anchor is 5393 min old — STALE
-  next refresh 14:58:09
-
-[2026-09-08 14:58:09] refreshing
+[2026-11-26 20:56:01] refreshing
   conflate               skipped (recent)
-  aggregate core         ok (14s)
+  aggregate core         ok (30s)
   freeflow               skipped (recent)
-  graph dataset          ok (1s)
-  predict                ok (2s)
-  forecast anchor is 5413 min old — STALE
-  next refresh 15:18:27
+  graph dataset          ok (2s)
+  predict                ok (6s)
+  forecast anchor is 119531 min old — STALE
+  next refresh 21:16:40
 
